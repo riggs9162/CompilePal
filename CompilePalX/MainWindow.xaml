@@ -88,7 +88,7 @@
               </StackPanel>
             </Button>
           </StackPanel>
-          <ListBox x:Name="MapListBox" SelectionChanged="MapListBox_OnSelectionChanged" SelectionMode="Single" Margin="8,0,8,0" HorizontalContentAlignment="Stretch">
+          <ListBox x:Name="MapListBox" SelectionChanged="MapListBox_OnSelectionChanged" SelectionMode="Single" Margin="8,0,8,0" HorizontalContentAlignment="Stretch" local:ListReorder.Enabled="True" local:ListReorder.Moved="MapListBox_Reordered" PreviewKeyDown="MapListBox_PreviewKeyDown">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Grid Margin="3,8" ToolTip="{Binding File}">

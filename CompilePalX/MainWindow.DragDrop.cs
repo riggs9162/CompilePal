@@ -54,4 +54,43 @@ public partial class MainWindow
         }
         CompileStatusText.Text = result.Describe();
     }
+
+    private void MapListBox_Reordered(object sender, ListReorderEventArgs e) => MoveMap(e.OldIndex, e.NewIndex);
+
+    /// <summary>
+    /// Alt+Up and Alt+Down move the selected map, so the compile order can be changed without a mouse, and
+    /// Delete takes the selected map out of the queue.
+    /// </summary>
+    private void MapListBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Delete && e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase)
+        {
+            e.Handled = true;
+            RemoveMapButton_Click(sender, e);
+            return;
+        }
+
+        if (Keyboard.Modifiers != ModifierKeys.Alt)
+            return;
+
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is not (Key.Up or Key.Down))
+            return;
+
+        e.Handled = true;
+        MoveMap(MapListBox.SelectedIndex, MapListBox.SelectedIndex + (key == Key.Up ? -1 : 1));
+    }
+
+    private void MoveMap(int from, int to)
+    {
+        var maps = CompilingManager.MapFiles;
+        if (IsCompiling || from < 0 || from >= maps.Count || to < 0 || to >= maps.Count || from == to)
+            return;
+
+        Map map = maps[from];
+        maps.Move(from, to);
+        MapListBox.SelectedItem = map;
+        SelectedMapIndex = MapListBox.SelectedIndex;
+        MapListBox.ScrollIntoView(map);
+    }
 }
