@@ -105,7 +105,7 @@ namespace CompilePalX
             UpdateManager.OnUpdateFound += UpdateManager_OnUpdateFound;
             if (initializeBackgroundServices) UpdateManager.CheckVersion();
 
-            if (initializeBackgroundServices) AnalyticsManager.Launch();
+            if (initializeBackgroundServices) LaunchAnalytics();
             PersistenceManager.Init();
             if (initializeBackgroundServices) ErrorFinder.Init();
 
@@ -233,6 +233,25 @@ namespace CompilePalX
         void Current_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
             ExceptionHandler.LogException(e.Exception);
+        }
+
+        /// <summary>
+        /// Reports the launch to analytics from a background thread, because working out the anonymous
+        /// machine ID takes a noticeable moment and nothing in the window depends on it.
+        /// </summary>
+        private static void LaunchAnalytics()
+        {
+            Task.Run(() =>
+            {
+                try
+                {
+                    AnalyticsManager.Launch();
+                }
+                catch (Exception e)
+                {
+                    CompilePalLogger.LogLineDebug($"Could not report the launch: {e.Message}");
+                }
+            });
         }
 
         Map? GetCurrentMap()
