@@ -575,7 +575,7 @@
             <TextBox x:Name="ParameterSearch" Grid.Row="1" Margin="10,0,10,6" controls:TextBoxHelper.Watermark="Search selected stage parameters (Ctrl+K)" TextChanged="ParameterSearch_Changed" AutomationProperties.Name="Search parameters"/>
             <DockPanel Grid.Row="2" Margin="10,0,10,0" x:Name="CatalogPanel">
               <TextBlock x:Name="OptionSummary" DockPanel.Dock="Top" Margin="0,0,0,6" FontSize="11" Opacity="0.65" Text="Select a stage to see its available options"/>
-              <ListBox x:Name="OptionCatalog" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+              <ListBox x:Name="OptionCatalog" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <Border Padding="{DynamicResource Workspace.OptionPadding}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" local:FileDrop.Query="OptionRow_DropQuery" local:FileDrop.Dropped="OptionRow_Dropped">
