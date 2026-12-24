@@ -51,6 +51,7 @@ For 029.8, replacing the EXE is enough to pack assets that only exist inside mou
 * Nav File Generation
 * Plugins and Custom Compile Steps
 * Batch Compiling
+* Drag and Drop Maps and Tool Paths
 * Much More!
 
 ## Guides

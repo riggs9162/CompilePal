@@ -2,6 +2,23 @@
 
 CompilePal++ 029.4 replaces the separate configuration and output tabs with a persistent map queue, preset list, compile stages, option inspector, and output panel. Drag the dividers to change panel sizes. Existing preset files keep their format; opening the option catalog does not add arguments to a preset.
 
+## Drag and drop
+
+Files and folders dragged from Explorer can be dropped in several places.
+
+- Drop map files (.vmf, .vmm, .vmx, or .bsp) on the window to add them to the queue. Several files at once work. Options and path boxes that take a path, and the CUSTOM program list, keep what is dropped on them for themselves, so aim beside them.
+- Drop a folder to queue the map sources directly inside it. If the folder holds no sources, its compiled .bsp maps are queued instead. Subfolders are not searched.
+- A map that is already queued is not added twice. If every dropped map is already queued, the first one is selected instead.
+- While you drag, the queue is highlighted. It says how many new maps will be added, or why the drop is not possible. Maps cannot be added while a compile is running.
+- Drag a map up or down in the queue to change the compile order. With a map selected in the queue, **Alt+Up** and **Alt+Down** move it the same way and **Delete** removes it.
+- Drop a file on an option that takes a file, or a folder on an option that takes a folder, to switch that option on and fill in its path. Path boxes take drops directly too. The option says what it takes while you hover.
+- In the CUSTOM stage, drop programs on the program list to add them.
+- In Game & tools, drop a folder on a folder field (Game Folder, Bin Folder, Map Folder, SDK Map Folder) or an .exe on a program field. Drop the Tools++ folder on any other part of that window to set VBSP, VVIS, VRAD and BSPZip together.
+- In the game selector, drop a game's bin folder (the one that holds Hammer's GameConfig.txt) to add its game profiles.
+- Dropping a map on CompilePal++ itself, or opening a map with it, starts the program with that map queued.
+
+Windows does not allow drops from a normal Explorer window into a program that runs as administrator. If drops are refused everywhere, run CompilePal++ normally.
+
 ## Configure stages without writing commands
 
 Select a stage to see its available options. Check an option to enable it, then enter its value if needed. File and folder options include a browse button. Unchecking an option removes it from the selected preset. The argument preview updates as you edit. The map and game placeholders are expanded when compilation starts.
