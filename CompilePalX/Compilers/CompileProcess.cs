@@ -93,7 +93,11 @@ namespace CompilePalX
         public string PresetFile { get { return Metadata.Name + ".csv"; } }
 
         public double Ordering { get { return Metadata.Order; } }
-        public bool DoRun { get { return Metadata.DoRun; } set { Metadata.DoRun = value; } }
+        public bool DoRun
+        {
+            get { return Metadata.DoRun; }
+            set { Metadata.DoRun = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DoRun))); }
+        }
         public string Name { get { return Metadata.Name; } }
         public string Description { get { return Metadata.Description; } }
         public string Warning { get { return Metadata.Warning; } }

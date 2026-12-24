@@ -526,7 +526,7 @@ namespace CompilePalX
             if (c.ProcessDataGrid.SelectedItem != null)
             {
                 CompileProcess chosenProcess = (CompileProcess)c.ProcessDataGrid.SelectedItem;
-                chosenProcess.Metadata.DoRun = true;
+                chosenProcess.DoRun = true;
                 if (!chosenProcess.PresetDictionary.ContainsKey(ConfigurationManager.CurrentPreset))
                 {
                     chosenProcess.PresetDictionary.Add(ConfigurationManager.CurrentPreset, []);
