@@ -70,6 +70,8 @@
     <SolidColorBrush x:Key="CompilePal.Brushes.Link" Color="{StaticResource CompilePal.Colors.Link}" options:Freeze="True" />
     <SolidColorBrush x:Key="CompilePal.Brushes.CheckboxDisabled" Color="{StaticResource CompilePal.Colors.CheckboxDisabled}" options:Freeze="True" />
 
+    <SolidColorBrush x:Key="CompilePal.Brushes.RowHover" Color="#16808080" options:Freeze="True" />
+
     <SolidColorBrush x:Key="CompilePal.Brushes.Success" Color="{StaticResource CompilePal.Colors.Success}" options:Freeze="True" />
 
     <SolidColorBrush x:Key="CompilePal.Brushes.Severity1" Color="{StaticResource CompilePal.Colors.Severity1}" options:Freeze="True" />

@@ -66,7 +66,7 @@ namespace CompilePalX
 				"IsFolder",
 				typeof(bool),
 				typeof(FileInput),
-				new PropertyMetadata(false));
+				new PropertyMetadata(false, (d, _) => ((FileInput)d).UpdateDropKind()));
 
 		public bool IsFolder
 		{
@@ -90,6 +90,20 @@ namespace CompilePalX
         public FileInput()
 		{
 			InitializeComponent();
+			UpdateDropKind();
+			FileDrop.AddDroppedHandler(this, OnPathDropped);
+		}
+
+		/// <summary>A folder input takes dropped folders, a file input takes dropped files.</summary>
+		private void UpdateDropKind()
+		{
+			FileDrop.SetAccept(this, IsFolder ? FileDropKind.Folders : FileDropKind.Files);
+		}
+
+		private void OnPathDropped(object sender, FileDropEventArgs e)
+		{
+			e.Handled = true;
+			FileDrop.SetPath(textBox, e.Paths[0]);
 		}
 
 		private void FileBrowse_OnClick(object sender, RoutedEventArgs e)

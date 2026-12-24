@@ -553,7 +553,23 @@
               <ListBox x:Name="OptionCatalog" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Border Padding="{DynamicResource Workspace.OptionPadding}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MahApps.Brushes.Gray8}">
+                    <Border Padding="{DynamicResource Workspace.OptionPadding}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" local:FileDrop.Query="OptionRow_DropQuery" local:FileDrop.Dropped="OptionRow_Dropped">
+                      <Border.Style>
+                        <Style TargetType="Border">
+                          <Setter Property="Background" Value="Transparent"/>
+                          <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                              <Setter Property="Background" Value="{DynamicResource CompilePal.Brushes.RowHover}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding Input.ValueIsFile}" Value="True">
+                              <Setter Property="local:FileDrop.Accept" Value="Files"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Input.ValueIsFolder}" Value="True">
+                              <Setter Property="local:FileDrop.Accept" Value="Folders"/>
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Border.Style>
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="28"/>

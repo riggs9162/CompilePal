@@ -93,4 +93,38 @@ public partial class MainWindow
         SelectedMapIndex = MapListBox.SelectedIndex;
         MapListBox.ScrollIntoView(map);
     }
+
+    /// <summary>
+    /// Says what dropping on an option that takes a path does, and refuses the drop on the one option the
+    /// program fills in by itself.
+    /// </summary>
+    private void OptionRow_DropQuery(object sender, FileDropEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not StageOption option)
+            return;
+
+        string kind = option.Input.ValueIsFolder ? "folder" : "file";
+        if (!option.CanToggle)
+        {
+            e.Accepted = false;
+            e.Message = "CompilePal++ fills in this option by itself";
+        }
+        else
+        {
+            e.Message = e.Accepted ? $"Drop to use this {kind} for {option.Name}" : $"{option.Name} takes a {kind}";
+        }
+    }
+
+    /// <summary>
+    /// A file or folder dropped on an option that takes a path switches the option on and fills in the path.
+    /// </summary>
+    private void OptionRow_Dropped(object sender, FileDropEventArgs e)
+    {
+        e.Handled = true;
+        if (IsCompiling || (sender as FrameworkElement)?.DataContext is not StageOption option || !option.CanToggle)
+            return;
+
+        option.Enabled = true;
+        option.Value = e.Paths[0];
+    }
 }

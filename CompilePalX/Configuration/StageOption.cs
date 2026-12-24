@@ -29,6 +29,7 @@ public sealed class StageOption : INotifyPropertyChanged
         {
             if (selected == null) return;
             selected.Value = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
             changed();
         }
     }
