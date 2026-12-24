@@ -302,18 +302,18 @@ namespace CompilePalX
             FinishCompile();
         }
 
+        /// <summary>
+        /// Asks the running compile to stop. The compiler processes are shut down on a background thread,
+        /// so the window stays usable while a stubborn tool takes its time to exit.
+        /// </summary>
         public static void CancelCompile()
         {
             if (!IsCompiling || cts.IsCancellationRequested)
                 return;
-            try
-            {
-                cts.Cancel();
-            }
-            catch
-            {
-            }
+
             CompilePalLogger.LogLineColor("Stopping compile...", (Brush) Application.Current.TryFindResource("CompilePal.Brushes.Severity4"));
+            cts.CancelAsync().ContinueWith(stopped => CompilePalLogger.LogLineDebug($"Stopping the compile failed: {stopped.Exception?.GetBaseException().Message}"),
+                TaskContinuationOptions.OnlyOnFaulted);
         }
 
         private static void FinishCompile()
