@@ -164,6 +164,11 @@ namespace CompilePalX
 			return Dispatcher.Invoke(() => this.ShowMessageAsync(title, message, style, settings));
 		}
 
+        /// <summary>
+        /// Applies the command line: <c>--wipe</c> empties the queue and <c>--add path</c> queues a map. A
+        /// bare map path is queued too, because that is what Windows passes when a map is dropped on the
+        /// program or opened with it. The name after <c>--game</c> belongs to the launch window and is skipped.
+        /// </summary>
 	    private static void HandleArgs(bool ignoreWipeArg = false)
         {
             //Handle command line args
@@ -185,20 +190,28 @@ namespace CompilePalX
                         }
                     }
 
+                    if (arg == "--game")
+                    {
+                        i++;
+                        continue;
+                    }
+
                     // adds map
+                    string? argPath = null;
                     if (arg == "--add")
                     {
-                        if (i + 1 > commandLineArgs.Length)
+                        if (i + 1 >= commandLineArgs.Length)
 	                        break;
 
-                        var argPath = commandLineArgs[i + 1];
-
-                        if (File.Exists(argPath))
-                        {
-                            if (argPath.EndsWith(".vmf") || argPath.EndsWith(".vmm") || argPath.EndsWith(".vmx"))
-                                CompilingManager.MapFiles.Add(new Map(argPath));
-                        }
+                        argPath = commandLineArgs[++i];
                     }
+                    else if (i > 0 && !arg.StartsWith("--"))
+                    {
+                        argPath = arg;
+                    }
+
+                    if (argPath != null && MapQueue.IsMapFile(argPath) && File.Exists(argPath))
+                        MapQueue.Add([argPath], ConfigurationManager.CurrentPreset);
 
                 }
                 catch (ArgumentOutOfRangeException)
