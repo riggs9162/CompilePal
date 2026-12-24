@@ -669,7 +669,7 @@
             <TextBox x:Name="LogSearch" DockPanel.Dock="Right" Width="155" controls:TextBoxHelper.Watermark="Search output" TextChanged="LogSearch_Changed" AutomationProperties.Name="Search output"/>
           </DockPanel>
           <TextBox x:Name="FilteredOutput" Grid.Row="1" Visibility="Collapsed" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Margin="10,0,10,8"/>
-          <RichTextBox IsReadOnly="True" x:Name="CompileOutputTextbox" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" BorderThickness="0" Margin="10,0,10,8" FontFamily="Consolas" Typography.StandardLigatures="True" IsReadOnlyCaretVisible="True" Block.LineHeight="2" IsDocumentEnabled="True" Grid.Row="1" FontSize="12">
+          <RichTextBox IsReadOnly="True" IsUndoEnabled="False" controls:TextBoxHelper.IsMonitoring="False" x:Name="CompileOutputTextbox" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" BorderThickness="0" Margin="10,0,10,8" FontFamily="Consolas" Typography.StandardLigatures="True" IsReadOnlyCaretVisible="True" Block.LineHeight="2" IsDocumentEnabled="True" Grid.Row="1" FontSize="12">
             <RichTextBox.Document>
               <FlowDocument>
                 <Paragraph Name="OutputParagraph"/>
