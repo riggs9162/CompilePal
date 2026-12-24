@@ -20,6 +20,32 @@ public partial class MainWindow
     private DispatcherTimer? logFilterTimer;
     private readonly HashSet<string> issueFragments = new(StringComparer.OrdinalIgnoreCase);
     private ObservableCollection<StageOption> stageOptions = new();
+    private int catalogHolds;
+    private bool catalogStale;
+
+    /// <summary>
+    /// Postpones rebuilding the option list until the returned hold is disposed. One click can change the
+    /// map, its preset and the stage list in turn, and each of those asks for the list to be rebuilt; holding
+    /// rebuilds it once, after everything has settled.
+    /// </summary>
+    private CatalogHold HoldCatalog() => new(this);
+
+    private readonly struct CatalogHold : IDisposable
+    {
+        private readonly MainWindow window;
+
+        public CatalogHold(MainWindow window)
+        {
+            this.window = window;
+            window.catalogHolds++;
+        }
+
+        public void Dispose()
+        {
+            if (--window.catalogHolds == 0 && window.catalogStale)
+                window.BuildOptionCatalog();
+        }
+    }
 
     private void InitializeWorkspace()
     {
@@ -82,6 +108,12 @@ public partial class MainWindow
     private void BuildOptionCatalog()
     {
         if (OptionCatalog == null) return;
+        if (catalogHolds > 0)
+        {
+            catalogStale = true;
+            return;
+        }
+        catalogStale = false;
         CatalogPanel.Visibility = processModeEnabled ? Visibility.Collapsed : Visibility.Visible;
         ConfigDataGrid.Visibility = Visibility.Collapsed;
         ParameterSearch.IsEnabled = !processModeEnabled;

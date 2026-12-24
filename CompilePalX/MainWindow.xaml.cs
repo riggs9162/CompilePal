@@ -74,6 +74,7 @@ namespace CompilePalX
         }
 
         private int selectedMapIndex = 0;
+        private List<Preset>? shownPresets;
 
         private bool _isCompiling = false;
         public bool IsCompiling { get => _isCompiling; 
@@ -254,6 +255,24 @@ namespace CompilePalX
             });
         }
 
+        /// <summary>
+        /// Re-applies the preset filter for the selected map. Skipped when the same presets would be shown
+        /// again, which is the usual case and saves redrawing the whole preset list on every map click.
+        /// </summary>
+        private void RefreshPresetFilter()
+        {
+            ICollectionView view = CollectionViewSource.GetDefaultView(ConfigurationManager.KnownPresets);
+            if (view.Filter == null)
+                return;
+
+            var presets = ConfigurationManager.KnownPresets.Where(preset => view.Filter(preset)).ToList();
+            if (shownPresets != null && presets.SequenceEqual(shownPresets))
+                return;
+
+            shownPresets = presets;
+            view.Refresh();
+        }
+
         Map? GetCurrentMap()
         {
             return MapListBox.SelectedItem as Map;
@@ -261,6 +280,8 @@ namespace CompilePalX
 
         void SetSources()
         {
+            using var hold = HoldCatalog();
+            shownPresets = null;
             CompileProcessesListBox.ItemsSource = CompileProcessesSubList;
 
             // group presets by map
@@ -306,6 +327,7 @@ namespace CompilePalX
 
         public void LoadGameConfiguration(GameConfiguration gameConfiguration)
         {
+            using var hold = HoldCatalog();
             ConfigurationManager.SavePresets();
             Title = $"CompilePal++ {UpdateManager.CurrentVersion} {gameConfiguration.Name}";
 
@@ -383,6 +405,7 @@ namespace CompilePalX
 
         private void CompilingManager_OnFinish()
         {
+            using var hold = HoldCatalog();
             IsCompiling = false;
             OptionCatalog.IsEnabled = true;
             MapListBox.IsEnabled = true;
@@ -498,6 +521,8 @@ namespace CompilePalX
             ProcessAdder c = new ProcessAdder();
             c.ShowDialog();
 
+            using var hold = HoldCatalog();
+
             if (c.ProcessDataGrid.SelectedItem != null)
             {
                 CompileProcess chosenProcess = (CompileProcess)c.ProcessDataGrid.SelectedItem;
@@ -520,6 +545,7 @@ namespace CompilePalX
 
         private void RemoveProcessButton_Click(object sender, RoutedEventArgs e)
         {
+            using var hold = HoldCatalog();
             if (CompileProcessesListBox.SelectedItem != null)
             {
                 CompileProcess removed = (CompileProcess)CompileProcessesListBox.SelectedItem;
@@ -539,6 +565,7 @@ namespace CompilePalX
             {
                 return;
             }
+            using var hold = HoldCatalog();
             var presetInfo = (Preset)dialog.DataContext;
             var preset = ConfigurationManager.NewPreset(presetInfo);
 
@@ -562,6 +589,7 @@ namespace CompilePalX
             {
                 return;
             }
+            using var hold = HoldCatalog();
             var presetInfo = (Preset)dialog.DataContext;
             var preset = ConfigurationManager.ClonePreset(presetInfo);
 
@@ -586,6 +614,7 @@ namespace CompilePalX
             {
                 return;
             }
+            using var hold = HoldCatalog();
             var presetInfo = (Preset)dialog.DataContext;
             var preset = ConfigurationManager.EditPreset(presetInfo);
 
@@ -594,12 +623,12 @@ namespace CompilePalX
             PresetConfigListBox.SelectedItem = preset;
 
             // update all maps referencing the unedited preset to be the new one
-            for (int i = 0; i < MapListBox.Items.Count; i++)
+            PersistenceManager.SaveOnce(() =>
             {
-                var map = MapListBox.Items[i] as Map;
-                if (map.Preset != null && map.Preset.Equals(selectedPreset))
-                    map.Preset = preset;
-            }
+                foreach (Map map in CompilingManager.MapFiles)
+                    if (map.Preset != null && map.Preset.Equals(selectedPreset))
+                        map.Preset = preset;
+            });
 
         }
 
@@ -625,6 +654,7 @@ namespace CompilePalX
             if (result != MessageDialogResult.Affirmative)
                 return;
 
+            using var hold = HoldCatalog();
             ConfigurationManager.RemovePreset(selectedPreset);
 
             SetSources();
@@ -632,12 +662,12 @@ namespace CompilePalX
             PresetConfigListBox.SelectedIndex = 0;
 
             // update all maps referencing the deleted preset to be default
-            for (int i = 0; i < MapListBox.Items.Count; i++)
+            PersistenceManager.SaveOnce(() =>
             {
-                var map = MapListBox.Items[i] as Map;
-                if (map.Preset != null && map.Preset.Equals(selectedPreset))
-                    map.Preset = (Preset) PresetConfigListBox.SelectedItem;
-            }
+                foreach (Map map in CompilingManager.MapFiles)
+                    if (map.Preset != null && map.Preset.Equals(selectedPreset))
+                        map.Preset = (Preset) PresetConfigListBox.SelectedItem;
+            });
         }
 
         private void MetroWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
@@ -667,6 +697,7 @@ namespace CompilePalX
 
         private void PresetConfigListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            using var hold = HoldCatalog();
             UpdateConfigGrid();
             UpdateProcessList();
 
@@ -721,7 +752,6 @@ namespace CompilePalX
                 //Switch to the process grid for custom program screen
                 if (selectedProcess.Name == "CUSTOM")
                 {
-                    ProcessDataGrid.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(50))));
                     processModeEnabled = true;
 
                     ProcessDataGrid.ItemsSource = selectedProcess.PresetDictionary[ConfigurationManager.CurrentPreset];
@@ -750,7 +780,6 @@ namespace CompilePalX
                 }
                 else
                 {
-                    ConfigDataGrid.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(50))));
                     processModeEnabled = false;
 
                     ConfigDataGrid.IsEnabled = true;
@@ -783,23 +812,24 @@ namespace CompilePalX
             BuildOptionCatalog();
         }
 
+        /// <summary>
+        /// Shows the stages of the current preset. The list is left alone when the preset uses the same
+        /// stages as the one shown before, which keeps the selected stage and avoids redrawing every row.
+        /// </summary>
         private void UpdateProcessList()
         {
-            CompileProcessesListBox.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(50))));
+            var stages = ConfigurationManager.CurrentPreset == null
+                ? new List<CompileProcess>()
+                : ConfigurationManager.CompileProcesses.Where(p => p.PresetDictionary.ContainsKey(ConfigurationManager.CurrentPreset)).ToList();
+            if (stages.SequenceEqual(CompileProcessesSubList))
+                return;
 
-
+            using var hold = HoldCatalog();
             int currentIndex = CompileProcessesListBox.SelectedIndex;
 
             CompileProcessesSubList.Clear();
-
-            CompileProcessesListBox.Items.SortDescriptions.Add(new SortDescription("Ordering", ListSortDirection.Ascending));
-
-            foreach (CompileProcess p in ConfigurationManager.CompileProcesses)
-            {
-                if (ConfigurationManager.CurrentPreset != null)
-                    if (p.PresetDictionary.ContainsKey(ConfigurationManager.CurrentPreset))
-                        CompileProcessesSubList.Add(p);
-            }
+            foreach (CompileProcess stage in stages)
+                CompileProcessesSubList.Add(stage);
 
             if (currentIndex < CompileProcessesListBox.Items.Count && currentIndex >= 0)
                 CompileProcessesListBox.SelectedIndex = currentIndex;
@@ -918,6 +948,7 @@ namespace CompilePalX
 
         private void MapListBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            using var hold = HoldCatalog();
             // clear config datagrid so no stale data is shown
             ConfigDataGrid.ItemsSource = null;
 
@@ -938,7 +969,7 @@ namespace CompilePalX
             }
 
             // refresh preset config listbox to filter the presets
-            CollectionViewSource.GetDefaultView(ConfigurationManager.KnownPresets).Refresh();
+            RefreshPresetFilter();
             UpdateConfigGrid();
         }
 
