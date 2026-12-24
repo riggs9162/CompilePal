@@ -18,7 +18,7 @@ public partial class MainWindow
     private bool workspaceReady;
     private bool logDirty;
     private DispatcherTimer? logFilterTimer;
-    private readonly List<string> issueMessages = new();
+    private readonly HashSet<string> issueFragments = new(StringComparer.OrdinalIgnoreCase);
     private ObservableCollection<StageOption> stageOptions = new();
 
     private void InitializeWorkspace()
@@ -155,7 +155,7 @@ public partial class MainWindow
         CompileOutputTextbox.Visibility = filtered ? Visibility.Collapsed : Visibility.Visible;
         if (filtered)
         {
-            string text = new TextRange(CompileOutputTextbox.Document.ContentStart, CompileOutputTextbox.Document.ContentEnd).Text;
+            string text = GetLogText();
             var lines = text.Split('\n').Where(line => (!issues || IsIssueLine(line)) && (query.Length == 0 || line.Contains(query, StringComparison.OrdinalIgnoreCase)));
             FilteredOutput.Text = string.Join("\n", lines);
             if (FilteredOutput.Text.Length == 0) FilteredOutput.Text = "No matching output.";
@@ -165,7 +165,7 @@ public partial class MainWindow
 
     private bool IsIssueLine(string line) => line.Contains("warning", StringComparison.OrdinalIgnoreCase) ||
         line.Contains("error", StringComparison.OrdinalIgnoreCase) || line.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
-        issueMessages.Any(message => message.Split('\n').Any(part => part.Trim().Length > 0 && line.Contains(part.Trim(), StringComparison.OrdinalIgnoreCase)));
+        issueFragments.Any(fragment => line.Contains(fragment, StringComparison.OrdinalIgnoreCase));
 
     private void GameTools_Click(object sender, RoutedEventArgs e)
     {

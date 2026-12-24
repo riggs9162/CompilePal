@@ -3,115 +3,201 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Media;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
-using System.Runtime.InteropServices;
 
 namespace CompilePalX.Compiling
 {
-    internal delegate Run? LogWrite(string s, Brush? b, int? fontWeight);
-    internal delegate Run? LogWriteURL(string s, string url, int? fontWeight);
-    internal delegate void LogBacktrack(List<Run> l);
-    internal delegate void CompileErrorLogWrite(string errorText, Error e);
-
     internal delegate void CompileErrorFound(Error e);
 
+    /// <summary>
+    /// One piece of compile output that is waiting to be shown, or is already shown, in the output panel.
+    /// </summary>
+    internal sealed class LogEntry
+    {
+        private volatile string text;
 
+        public LogEntry(string text)
+        {
+            this.text = text;
+        }
+
+        /// <summary>The text to show. Empty once the entry has been withdrawn.</summary>
+        public string Text
+        {
+            get => text;
+            internal set => text = value;
+        }
+
+        public Brush? Foreground { get; init; }
+
+        public int? FontWeight { get; init; }
+
+        /// <summary>The file this entry links to, or null for ordinary output.</summary>
+        public string? Url { get; init; }
+
+        /// <summary>The compile error this entry links to, or null for ordinary output.</summary>
+        public Error? Error { get; init; }
+
+        /// <summary>
+        /// True for the unfinished last line of tool output, which is rewritten as more of the line arrives
+        /// and withdrawn once the line is complete.
+        /// </summary>
+        public bool IsPartial { get; init; }
+
+        /// <summary>The element that renders a partial entry, owned by whoever drains the log.</summary>
+        public object? View { get; set; }
+
+        internal bool ChangeQueued;
+    }
+
+    /// <summary>The compile output collected since the log was last drained.</summary>
+    internal readonly record struct LogBatch(IReadOnlyList<LogEntry> Added, IReadOnlyList<LogEntry> Changed)
+    {
+        public bool IsEmpty => Added.Count == 0 && Changed.Count == 0;
+    }
+
+    /// <summary>
+    /// Collects compile output from any thread. Output is queued instead of being pushed to the window one
+    /// write at a time, so a chatty compiler can never make the window wait: whoever shows the log listens
+    /// to <see cref="Pending"/> and takes everything queued so far with <see cref="Drain"/>.
+    /// </summary>
     static class CompilePalLogger
     {
+        private const int MaxLinkedErrors = 128;
+        private const string VariablePrefix = "COMPILE_PAL_SET";
+        private static readonly TimeSpan debugFlushDelay = TimeSpan.FromMilliseconds(250);
         private static readonly string logFile = "./debug.log";
+
+        private static readonly object gate = new();
+        private static List<LogEntry> added = [];
+        private static List<LogEntry> changed = [];
+        private static readonly Dictionary<Error, int> errorsFound = [];
+        private static readonly StringBuilder lineBuffer = new();
+        private static LogEntry? partial;
+
+        private static readonly object debugGate = new();
+        private static readonly StringBuilder debugText = new();
+        private static bool debugFlushQueued;
+
         static CompilePalLogger()
         {
             File.Delete(logFile);
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => FlushDebugLog();
 
-            // print debug information
-            LogLine($"--- CompilePal++ {UpdateManager.CurrentVersion} ---");
-            LogLine($"Runtime: {RuntimeInformation.RuntimeIdentifier}");
-            LogLine($"Locale: {CultureInfo.CurrentCulture.Name}");
+            WriteDebug($"--- CompilePal++ {UpdateManager.CurrentVersion} ---{Environment.NewLine}");
+            WriteDebug($"Runtime: {RuntimeInformation.RuntimeIdentifier}{Environment.NewLine}");
+            WriteDebug($"Locale: {CultureInfo.CurrentCulture.Name}{Environment.NewLine}");
         }
-        public static event LogWrite OnWrite;
-        public static event LogWriteURL OnWriteURL;
-        public static event LogBacktrack OnBacktrack;
-        public static event CompileErrorLogWrite OnErrorLog;
 
-        public static event CompileErrorFound OnErrorFound;
+        /// <summary>
+        /// Raised on the logging thread every time output is queued. Output logged while nothing listens is
+        /// only written to the debug log.
+        /// </summary>
+        public static event Action? Pending;
 
+        public static event CompileErrorFound? OnErrorFound;
 
-        public static Run LogColor(string s, Brush? b, int? fontWeight, params object[] formatStrings)
+        /// <summary>True when output is queued that has not been drained yet.</summary>
+        public static bool HasPending
         {
-            string text = s;
-            if (formatStrings.Length != 0)
+            get
             {
-                text = string.Format(s, formatStrings);
+                lock (gate)
+                    return added.Count > 0 || changed.Count > 0;
             }
+        }
 
-            try
+        /// <summary>
+        /// Takes everything queued since the last call: new entries in the order they were logged, and
+        /// entries shown earlier whose text has since been rewritten or withdrawn.
+        /// </summary>
+        public static LogBatch Drain()
+        {
+            lock (gate)
             {
-                File.AppendAllText(logFile, text);
+                if (added.Count == 0 && changed.Count == 0)
+                    return new LogBatch([], []);
 
+                var batch = new LogBatch(added, changed);
+                foreach (LogEntry entry in changed)
+                    entry.ChangeQueued = false;
+                added = [];
+                changed = [];
+                return batch;
             }
-            catch { }
-
-            return OnWrite?.Invoke(text, b, fontWeight);
         }
 
-
-        public static Run LogLineColor(string s, Brush b, params object[] formatStrings)
+        /// <summary>Drops queued output and the unfinished tool output line, for when the output panel is cleared.</summary>
+        public static void Discard()
         {
-            return LogColor(s + Environment.NewLine, b, null, formatStrings);
+            lock (gate)
+            {
+                added = [];
+                foreach (LogEntry entry in changed)
+                    entry.ChangeQueued = false;
+                changed = [];
+                partial = null;
+                lineBuffer.Clear();
+            }
         }
 
-        public static Run? Log(string s = "", params object[] formatStrings)
+        public static void LogColor(string s, Brush? b, int? fontWeight, params object[] formatStrings)
         {
-            return Log(s, null, formatStrings);
+            string text = formatStrings.Length != 0 ? string.Format(s, formatStrings) : s;
+
+            WriteDebug(text);
+            Enqueue(new LogEntry(text) { Foreground = b, FontWeight = fontWeight });
         }
 
-        public static Run? Log(string s = "", int? fontWeight = null, params object[] formatStrings)
+        public static void LogLineColor(string s, Brush b, params object[] formatStrings)
         {
-            // listen for variable updates for plugins
-            if (s.StartsWith("COMPILE_PAL_SET"))
+            LogColor(s + Environment.NewLine, b, null, formatStrings);
+        }
+
+        public static void Log(string s = "", params object[] formatStrings)
+        {
+            Log(s, null, formatStrings);
+        }
+
+        /// <summary>
+        /// Logs text, unless it is a plugin variable update, which is applied to the current compile instead
+        /// of being shown.
+        /// </summary>
+        public static void Log(string s = "", int? fontWeight = null, params object[] formatStrings)
+        {
+            if (s.StartsWith(VariablePrefix))
             {
                 GameConfigurationManager.ModifyCurrentContext(s);
-                return null;
-
+                return;
             }
 
-            return LogColor(s, null, fontWeight, formatStrings);
+            LogColor(s, null, fontWeight, formatStrings);
         }
 
-        public static Run? LogLine(string s, int fontWeight, params object[] formatStrings)
+        public static void LogLine(string s, int fontWeight, params object[] formatStrings)
         {
-            return Log(s + Environment.NewLine, fontWeight, formatStrings);
-        }
-        public static Run? LogLine(string s = "", params object[] formatStrings)
-        {
-            return Log(s + Environment.NewLine, formatStrings);
+            Log(s + Environment.NewLine, fontWeight, formatStrings);
         }
 
-        public static Run? LogLineFileLocation(string s, string url)
+        public static void LogLine(string s = "", params object[] formatStrings)
         {
-            return OnWriteURL.Invoke(s + Environment.NewLine, url, 600);
+            Log(s + Environment.NewLine, formatStrings);
         }
 
+        public static void LogLineFileLocation(string s, string url)
+        {
+            Enqueue(new LogEntry(s + Environment.NewLine) { Url = url, FontWeight = 600 });
+        }
+
+        /// <summary>Writes to the debug log in debug builds only.</summary>
         public static void LogDebug(string s)
         {
-            // log in debug, no op in release
 #if DEBUG
-            try
-            {
-                File.AppendAllText(logFile, s);
-            } catch { }
+            WriteDebug(s);
 #endif
         }
 
@@ -121,68 +207,153 @@ namespace CompilePalX.Compiling
             LogDebug(s + Environment.NewLine);
         }
 
-
         public static void LogCompileError(string errorText, Error e)
         {
-            if (errorsFound.ContainsKey(e))
-                errorsFound[e]++;
-            else
-                errorsFound.Add(e, 1);
-
-            if (errorsFound[e] < 128)
-                OnErrorLog(errorText, e);
-            else
-                Log(errorText); //Stop hyperlinking errors if we see over 128 of them
-            
-            File.AppendAllText(logFile, errorText);
-            OnErrorFound(e);
+            WriteDebug(errorText);
+            ReportCompileError(errorText, e);
         }
+
         public static void LogLineCompileError(string errorText, Error e)
         {
             LogCompileError(errorText + Environment.NewLine, e);
         }
 
-        private static Dictionary<Error, int> errorsFound = [];
-
-        private static StringBuilder lineBuffer = new ();
-        private static List<Run> tempText = [];
+        /// <summary>
+        /// Logs raw tool output that arrives in arbitrary chunks. Finished lines are checked against the known
+        /// compile errors; the unfinished remainder is shown as a single entry that is rewritten in place
+        /// until its line completes.
+        /// </summary>
         public static void LogProgressive(string s)
         {
-            lineBuffer.Append(s);
+            WriteDebug(s);
 
-            if (!s.Contains("\n"))
+            string[] lines;
+            lock (gate)
             {
-                Run? log = Log(s);
-                if (log != null)
-                    tempText.Add(log);
+                lineBuffer.Append(s);
+                lines = lineBuffer.ToString().Split("\r\n");
+                lineBuffer.Clear().Append(lines[^1]);
+                if (lines.Length > 1)
+                    WithdrawPartial();
             }
 
-            // Log has completed at least 1 line, process it further
-            List<string> lines = lineBuffer.ToString().Split("\r\n").ToList();
-
-            string suffixText = lines.Last();
-
-            lineBuffer = new StringBuilder(suffixText);
-
-            OnBacktrack(tempText);
-
-            for (int i = 0; i < lines.Count - 1; i++)
+            for (int i = 0; i < lines.Length - 1; i++)
             {
-                string line = lines[i];
-                Error? error = ErrorFinder.GetError(line);
+                string line = lines[i] + Environment.NewLine;
+                Error? error = ErrorFinder.GetError(lines[i]);
 
-                if (error == null)
-                    LogLine(line);
+                if (error != null)
+                    ReportCompileError(line, error);
+                else if (line.StartsWith(VariablePrefix))
+                    GameConfigurationManager.ModifyCurrentContext(line);
                 else
-                    LogLineCompileError(line, error);
+                    Enqueue(new LogEntry(line));
             }
 
-            if (suffixText.Length > 0)
+            ShowPartial(lines[^1]);
+        }
+
+        /// <summary>Writes buffered debug log text to disk now. Called before the process ends or reports a crash.</summary>
+        public static void FlushDebugLog()
+        {
+            lock (debugGate)
             {
-                Run? log = Log(suffixText);
-                if (log != null)
-                    tempText = [log];
+                debugFlushQueued = false;
+                if (debugText.Length == 0)
+                    return;
+
+                string text = debugText.ToString();
+                debugText.Clear();
+                try
+                {
+                    File.AppendAllText(logFile, text);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
+        }
+
+        private static void ReportCompileError(string errorText, Error e)
+        {
+            bool linked;
+            lock (gate)
+            {
+                errorsFound.TryGetValue(e, out int count);
+                errorsFound[e] = ++count;
+                linked = count < MaxLinkedErrors;
+            }
+
+            Enqueue(new LogEntry(errorText) { Error = linked ? e : null });
+            OnErrorFound?.Invoke(e);
+        }
+
+        private static void Enqueue(LogEntry entry)
+        {
+            Action? pending = Pending;
+            if (pending == null || string.IsNullOrEmpty(entry.Text))
+                return;
+
+            lock (gate)
+                added.Add(entry);
+            pending();
+        }
+
+        private static void ShowPartial(string text)
+        {
+            Action? pending = Pending;
+            lock (gate)
+            {
+                if (pending == null || text.Length == 0 || text.StartsWith(VariablePrefix))
+                {
+                    WithdrawPartial();
+                }
+                else if (partial != null)
+                {
+                    if (partial.Text == text)
+                        return;
+                    partial.Text = text;
+                    QueueChange(partial);
+                }
+                else
+                {
+                    partial = new LogEntry(text) { IsPartial = true };
+                    added.Add(partial);
+                }
+            }
+            pending?.Invoke();
+        }
+
+        private static void WithdrawPartial()
+        {
+            if (partial == null)
+                return;
+
+            partial.Text = "";
+            QueueChange(partial);
+            partial = null;
+        }
+
+        private static void QueueChange(LogEntry entry)
+        {
+            if (entry.ChangeQueued)
+                return;
+
+            entry.ChangeQueued = true;
+            changed.Add(entry);
+        }
+
+        private static void WriteDebug(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return;
+
+            lock (debugGate)
+            {
+                debugText.Append(text);
+                if (debugFlushQueued)
+                    return;
+                debugFlushQueued = true;
+            }
+            Task.Delay(debugFlushDelay).ContinueWith(_ => FlushDebugLog(), TaskScheduler.Default);
         }
     }
 }

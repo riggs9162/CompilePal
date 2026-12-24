@@ -21,6 +21,7 @@ namespace CompilePalX
             CompilePalLogger.LogLine(e.ToString());
             if (e.InnerException != null)
                 CompilePalLogger.LogLine(e.InnerException.ToString());
+            CompilePalLogger.FlushDebugLog();
 
             try {
                 AnalyticsManager.Error();//risky, but /interesting/

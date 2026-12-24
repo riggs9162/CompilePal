@@ -100,10 +100,7 @@ namespace CompilePalX
 
             ActiveDispatcher = Dispatcher;
 
-            CompilePalLogger.OnWrite += Logger_OnWrite;
-            CompilePalLogger.OnBacktrack += Logger_OnBacktrack;
-            CompilePalLogger.OnErrorLog += CompilePalLogger_OnError;
-            CompilePalLogger.OnWriteURL += CompilePalLogger_OnWriteFileLocation;
+            InitializeLog();
 
             UpdateManager.OnUpdateFound += UpdateManager_OnUpdateFound;
             if (initializeBackgroundServices) UpdateManager.CheckVersion();
@@ -210,42 +207,6 @@ namespace CompilePalX
             }
         }
 
-        void CompilePalLogger_OnError(string errorText, Error e)
-        {
-            Dispatcher.Invoke(() =>
-            {
-                Hyperlink errorLink = new Hyperlink();
-
-                Run text = new Run(errorText)
-                {
-                    Foreground = e.ErrorColor
-                };
-
-                errorLink.Inlines.Add(text);
-                if (e.ID >= 0)
-                {
-                    errorLink.DataContext = e;
-                    errorLink.Click += errorLink_Click;
-                }
-
-                var underline = new TextDecoration
-                {
-                    Location = TextDecorationLocation.Underline,
-                    Pen = new Pen(e.ErrorColor, 1),
-                    PenThicknessUnit = TextDecorationUnit.FontRecommended
-                };
-
-                errorLink.TextDecorations = new TextDecorationCollection([underline]);
-
-                OutputParagraph.Inlines.Add(errorLink);
-                issueMessages.Add(errorText);
-                logDirty = true;
-                if (AppearanceManager.Preferences.FollowOutput && CompileOutputTextbox.VerticalOffset + CompileOutputTextbox.ViewportHeight >= CompileOutputTextbox.ExtentHeight - 1.0)
-                    CompileOutputTextbox.ScrollToEnd();
-
-            });
-        }
-
         static void errorLink_Click(object sender, System.Windows.RoutedEventArgs e)
         {
             var link = (Hyperlink)sender;
@@ -254,78 +215,6 @@ namespace CompilePalX
             ErrorFinder.ShowErrorDialog(error);
         }
         
-
-        Run? Logger_OnWrite(string s, Brush? b = null, int? fontWeight = null)
-        {
-            return Dispatcher.Invoke(() =>
-            {
-                if (string.IsNullOrEmpty(s))
-                    return null;
-
-                Run textRun = new Run(s);
-
-                if (b != null)
-                    textRun.Foreground = b;
-
-                if (fontWeight != null)
-                    textRun.FontWeight = FontWeight.FromOpenTypeWeight((int)fontWeight);
-
-                OutputParagraph.Inlines.Add(textRun);
-                logDirty = true;
-
-                // scroll to end only if already scrolled to the bottom. 1.0 is an epsilon value for double comparison
-                if (AppearanceManager.Preferences.FollowOutput && CompileOutputTextbox.VerticalOffset + CompileOutputTextbox.ViewportHeight >= CompileOutputTextbox.ExtentHeight - 1.0)
-                    CompileOutputTextbox.ScrollToEnd();
-
-                return textRun;
-            });
-        }
-
-        void Logger_OnBacktrack(List<Run> removals)
-        {
-            Dispatcher.Invoke(() =>
-            {
-                foreach (var run in removals)
-                {
-                    run.Text = "";
-                    logDirty = true;
-                }
-            });
-        }
-
-        private Run? CompilePalLogger_OnWriteFileLocation(string s, string url, int? fontWeight = null)
-        {
-            return Dispatcher.Invoke(() =>
-            {
-                if (string.IsNullOrEmpty(s))
-                    return null;
-
-                Hyperlink link = new Hyperlink
-                {
-                    NavigateUri = new Uri(url)
-                };
-                link.RequestNavigate += Link_RequestNavigate;
-
-                Run textRun = new Run(s)
-                {
-                    Foreground = FindResource("CompilePal.Brushes.Link") as Brush
-                };
-                if (fontWeight != null)
-                {
-                    textRun.FontWeight = FontWeight.FromOpenTypeWeight((int)fontWeight);
-                }
-                link.Inlines.Add(textRun);
-
-                OutputParagraph.Inlines.Add(link);
-                logDirty = true;
-
-                // scroll to end only if already scrolled to the bottom. 1.0 is an epsilon value for double comparison
-                if (AppearanceManager.Preferences.FollowOutput && CompileOutputTextbox.VerticalOffset + CompileOutputTextbox.ViewportHeight >= CompileOutputTextbox.ExtentHeight - 1.0)
-                    CompileOutputTextbox.ScrollToEnd();
-
-                return textRun;
-            });
-        }
 
         private void Link_RequestNavigate(object sender, RequestNavigateEventArgs e)
         {
@@ -431,12 +320,7 @@ namespace CompilePalX
 
         void CompilingManager_OnClear()
         {
-            Dispatcher.Invoke(() =>
-            {
-                OutputParagraph.Inlines.Clear();
-                issueMessages.Clear();
-                logDirty = true;
-            });
+            Dispatcher.Invoke(ClearLog);
 
         }
 
@@ -511,7 +395,7 @@ namespace CompilePalX
             elapsedTimeDispatcherTimer.IsEnabled = false;
 
             string logName = DateTime.Now.ToString("s").Replace(":", "-") + ".txt";
-            string textLog = new TextRange(CompileOutputTextbox.Document.ContentStart, CompileOutputTextbox.Document.ContentEnd).Text;
+            string textLog = GetLogText();
 
             if (!Directory.Exists("CompileLogs"))
                 Directory.CreateDirectory("CompileLogs");
@@ -753,6 +637,8 @@ namespace CompilePalX
             SaveWorkspace();
             ConfigurationManager.SavePresets();
             ConfigurationManager.SaveProcesses();
+            ShutdownLog();
+            CompilePalLogger.FlushDebugLog();
 
             // prevent closing if launch window is open
             if (LaunchWindow.Instance == null)
@@ -1159,7 +1045,7 @@ namespace CompilePalX
 
         private void CopyButton_OnClick(object sender, RoutedEventArgs e)
         {
-            CopyText(new TextRange(CompileOutputTextbox.Document.ContentStart, CompileOutputTextbox.Document.ContentEnd).Text);
+            CopyText(GetLogText());
         }
         private void PresetActionButton_OnContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
