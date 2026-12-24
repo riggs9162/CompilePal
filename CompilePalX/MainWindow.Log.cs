@@ -65,8 +65,14 @@ public partial class MainWindow
 
     private void StartLogFlush()
     {
-        FlushLog();
-        logFlushTimer?.Start();
+        try
+        {
+            FlushLog();
+        }
+        finally
+        {
+            logFlushTimer?.Start();
+        }
     }
 
     private void ContinueLogFlush()
@@ -265,11 +271,19 @@ public partial class MainWindow
         return link;
     }
 
-    private Hyperlink CreateFileLink(string text, string url, int? fontWeight)
+    /// <summary>
+    /// A link that shows the file in Explorer. A location that is not a full path, which a plugin or an
+    /// empty map folder setting can produce, is shown as ordinary text instead of a link that cannot work.
+    /// </summary>
+    private Inline CreateFileLink(string text, string url, int? fontWeight)
     {
-        var link = new Hyperlink { NavigateUri = new Uri(url) };
+        Run run = CreateLogRun(text, FindResource("CompilePal.Brushes.Link") as Brush, fontWeight);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? location))
+            return run;
+
+        var link = new Hyperlink { NavigateUri = location };
         link.RequestNavigate += Link_RequestNavigate;
-        link.Inlines.Add(CreateLogRun(text, FindResource("CompilePal.Brushes.Link") as Brush, fontWeight));
+        link.Inlines.Add(run);
         return link;
     }
 
