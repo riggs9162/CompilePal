@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
@@ -28,6 +29,14 @@ public partial class GameConfigurationWindow
             return;
         }
 
+        ApplyToolsPlusPlus(config, paths);
+    }
+
+    /// <summary>
+    /// Points VBSP, VVIS, VRAD and BSPZip at a validated Tools++ suite and refreshes the form to show them.
+    /// </summary>
+    private void ApplyToolsPlusPlus(GameConfiguration config, Dictionary<string, string> paths)
+    {
         config.VBSP = paths["vbsp"];
         config.VVIS = paths["vvis"];
         config.VRAD = paths["vrad"];
