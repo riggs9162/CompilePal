@@ -67,6 +67,7 @@ namespace CompilePalX.Compiling
     /// </summary>
     static class CompilePalLogger
     {
+        /// <summary>How often one error is shown as a link before further repeats are shown as plain text.</summary>
         private const int MaxLinkedErrors = 128;
         private const string VariablePrefix = "COMPILE_PAL_SET";
         private static readonly TimeSpan debugFlushDelay = TimeSpan.FromMilliseconds(250);
@@ -283,9 +284,14 @@ namespace CompilePalX.Compiling
             }
 
             Enqueue(new LogEntry(errorText) { Error = linked ? e : null });
+            FlushDebugLog();
             OnErrorFound?.Invoke(e);
         }
 
+        /// <summary>
+        /// Queues an entry. An unfinished line of tool output always stays the last thing shown, so when
+        /// something else is logged while a line is unfinished, the unfinished line moves below it.
+        /// </summary>
         private static void Enqueue(LogEntry entry)
         {
             Action? pending = Pending;
@@ -293,7 +299,16 @@ namespace CompilePalX.Compiling
                 return;
 
             lock (gate)
+            {
+                string? unfinished = partial?.Text;
+                WithdrawPartial();
                 added.Add(entry);
+                if (!string.IsNullOrEmpty(unfinished))
+                {
+                    partial = new LogEntry(unfinished) { IsPartial = true };
+                    added.Add(partial);
+                }
+            }
             pending();
         }
 
