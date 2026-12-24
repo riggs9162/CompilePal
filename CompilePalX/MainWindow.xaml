@@ -484,7 +484,7 @@
             </DataGrid>
             <controls:MetroTabControl Grid.Row="2" Visibility="Hidden" controls:TabControlHelper.Underlined="SelectedTabItem" Name="ProcessTab" IsEnabled="False" SelectionChanged="ProcessTab_OnSelectionChanged" Background="Transparent">
               <controls:MetroTabItem Header="PROGRAMS" Margin="5, 0, 0, 0" x:Name="ProgramTab" Background="Transparent">
-                <DataGrid IsEnabled="False" Visibility="Visible" Name="ProcessDataGrid" Margin="10,10,10,10" AutoGenerateColumns="False" CanUserAddRows="False" ItemsSource="{Binding}">
+                <DataGrid IsEnabled="False" Visibility="Visible" Name="ProcessDataGrid" Margin="10,10,10,10" AutoGenerateColumns="False" CanUserAddRows="False" ItemsSource="{Binding}" local:FileDrop.Accept="Files" local:FileDrop.Caption="Drop to add a program to run" local:FileDrop.Dropped="ProgramGrid_Dropped">
                   <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Program Path" CanUserSort="False">
                       <DataGridTemplateColumn.CellTemplate>

@@ -127,4 +127,25 @@ public partial class MainWindow
         option.Enabled = true;
         option.Value = e.Paths[0];
     }
+
+    /// <summary>Each file dropped on the custom program list becomes a new program to run.</summary>
+    private void ProgramGrid_Dropped(object sender, FileDropEventArgs e)
+    {
+        e.Handled = true;
+        if (IsCompiling || !processModeEnabled || selectedProcess == null || ConfigurationManager.CurrentPreset == null ||
+            !selectedProcess.PresetDictionary.TryGetValue(ConfigurationManager.CurrentPreset, out var programs) ||
+            selectedProcess.ParameterList.Count == 0)
+            return;
+
+        foreach (string path in e.Paths.Where(System.IO.File.Exists))
+        {
+            var program = (ConfigItem)selectedProcess.ParameterList[0].Clone();
+            program.Value = path;
+            programs.Add(program);
+        }
+
+        AnalyticsManager.ModifyPreset();
+        UpdateParameterTextBox();
+        OrderManager.UpdateOrder();
+    }
 }
