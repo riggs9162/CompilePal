@@ -694,18 +694,33 @@ namespace CompilePalX
                     e.Cancel = true;
                     return;
                 }
+
+                CompilingManager.StopForExit();
             }
 
             SaveWorkspace();
             ConfigurationManager.SavePresets();
             ConfigurationManager.SaveProcesses();
-            ShutdownLog();
+            if (CompilingManager.IsCompiling)
+                CompilingManager.OnFinish += DetachLogAfterCompile;
+            else
+                ShutdownLog();
             CompilePalLogger.FlushDebugLog();
 
             // prevent closing if launch window is open
             if (LaunchWindow.Instance == null)
                 Environment.Exit(0);//hack because wpf is weird
             Instance = null;
+        }
+
+        /// <summary>
+        /// Lets a window that was closed during a compile keep collecting output until that compile has
+        /// stopped, so the saved compile log still ends with the lines that explain how it ended.
+        /// </summary>
+        private void DetachLogAfterCompile()
+        {
+            CompilingManager.OnFinish -= DetachLogAfterCompile;
+            ShutdownLog();
         }
 
         private void PresetConfigListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

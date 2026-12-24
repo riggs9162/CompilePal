@@ -316,6 +316,25 @@ namespace CompilePalX
                 TaskContinuationOptions.OnlyOnFaulted);
         }
 
+        /// <summary>
+        /// Stops the running compile and waits for its compiler processes to end. Used when the program is
+        /// closing, so no compiler is left working in the background after the window is gone.
+        /// </summary>
+        public static void StopForExit()
+        {
+            if (!IsCompiling)
+                return;
+
+            try
+            {
+                cts.Cancel();
+            }
+            catch (Exception e) when (e is AggregateException or ObjectDisposedException)
+            {
+                CompilePalLogger.LogLineDebug($"Stopping the compile failed: {e.Message}");
+            }
+        }
+
         private static void FinishCompile()
         {
             compileTimeStopwatch.Reset();
