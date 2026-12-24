@@ -45,7 +45,7 @@ namespace CompilePalX
         // try removing version identifier
         public string MapName  => Regex.Replace(FullMapName, @"((_[^_]+\d)|(_rc)|(_final))$", "");
 
-        public bool IsBSP => Path.GetExtension(file) == ".bsp";
+        public bool IsBSP => string.Equals(Path.GetExtension(file), ".bsp", StringComparison.OrdinalIgnoreCase);
 
         private bool compile;
         public bool Compile 

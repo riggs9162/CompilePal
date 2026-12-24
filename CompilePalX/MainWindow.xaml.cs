@@ -856,7 +856,7 @@ namespace CompilePalX
                 dialog.InitialDirectory = GameConfigurationManager.GameConfiguration.SDKMapFolder;
 
             dialog.Multiselect = true;
-            dialog.Filter = "Map Files (*.vmf;*.vmm;*.bsp)|*.vmf;*.vmm;*.bsp|All Files (*.*)|*.*";
+            dialog.Filter = MapQueue.DialogFilter;
 
             try
             {
@@ -870,11 +870,7 @@ namespace CompilePalX
 	            dialog.ShowDialog();
             }
 
-            foreach (var file in dialog.FileNames)
-            {
-                // use current preset if it matches the map, otherwise default to first
-                CompilingManager.MapFiles.Add(new Map(file, preset: ConfigurationManager.CurrentPreset != null && ConfigurationManager.CurrentPreset.IsValidMap(file) ? ConfigurationManager.CurrentPreset : ConfigurationManager.KnownPresets.FirstOrDefault()));
-            }
+            AddMaps(dialog.FileNames);
         }
 
         private void RemoveMapButton_Click(object sender, RoutedEventArgs e)

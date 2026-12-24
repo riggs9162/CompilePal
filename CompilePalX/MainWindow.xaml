@@ -36,7 +36,8 @@
   <Window.TaskbarItemInfo>
     <TaskbarItemInfo/>
   </Window.TaskbarItemInfo>
-  <Grid Margin="18,12,18,12">
+  <Border Padding="18,12,18,12" Background="Transparent" local:FileDrop.Accept="Any" local:FileDrop.Highlight="{Binding ElementName=MapPanel}" local:FileDrop.Query="MapQueue_DropQuery" local:FileDrop.Dropped="MapQueue_Dropped">
+  <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="60"/>
       <RowDefinition Height="*"/>
@@ -704,4 +705,5 @@
       </StackPanel>
     </Grid>
   </Grid>
+  </Border>
 </controls:MetroWindow>
