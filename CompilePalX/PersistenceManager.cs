@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.IO;
@@ -12,6 +13,9 @@ namespace CompilePalX
     static class PersistenceManager
     {
         private static string mapFiles = "mapfiles.json";
+        private static int saveHolds;
+        private static bool saveStale;
+
         public static void Init()
         {
             if (File.Exists(mapFiles))
@@ -33,11 +37,38 @@ namespace CompilePalX
                 CompilingManager.MapFiles = new TrulyObservableCollection<Map>(mapList);
             }
 
-            CompilingManager.MapFiles.CollectionChanged +=
-                delegate
-                {
-                    File.WriteAllText(mapFiles, JsonConvert.SerializeObject(CompilingManager.MapFiles,Formatting.Indented));
-                };
+            CompilingManager.MapFiles.CollectionChanged += (_, _) => Save();
+            CompilingManager.MapFiles.ItemPropertyChanged += (_, _) => Save();
+        }
+
+        /// <summary>
+        /// Runs a change that touches several queued maps and writes the queue to disk once afterwards,
+        /// instead of once per map.
+        /// </summary>
+        public static void SaveOnce(Action change)
+        {
+            saveHolds++;
+            try
+            {
+                change();
+            }
+            finally
+            {
+                if (--saveHolds == 0 && saveStale)
+                    Save();
+            }
+        }
+
+        private static void Save()
+        {
+            if (saveHolds > 0)
+            {
+                saveStale = true;
+                return;
+            }
+
+            saveStale = false;
+            File.WriteAllText(mapFiles, JsonConvert.SerializeObject(CompilingManager.MapFiles, Formatting.Indented));
         }
     }
 }

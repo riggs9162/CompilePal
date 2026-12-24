@@ -11,9 +11,10 @@ using System.Threading.Tasks;
 namespace CompilePalX
 {
     /// <summary>
-    ///     This class adds the ability to refresh the list when any property of
-    ///     the objects changes in the list which implements the INotifyPropertyChanged. 
-    ///     From: https://stackoverflow.com/a/5256827
+    ///     A collection that also reports when a property of one of its items changes, through
+    ///     <see cref="ItemPropertyChanged"/>. Item changes are deliberately not reported as collection changes:
+    ///     a list bound to the collection would treat that as the item being replaced, drop its selection and
+    ///     redraw the row, although the row's own bindings already follow the item.
     /// </summary>
     /// <typeparam name="T"/>
     public sealed class TrulyObservableCollection<T> : ObservableCollection<T>
@@ -21,7 +22,6 @@ namespace CompilePalX
     {
         public TrulyObservableCollection()
         {
-            CollectionChanged += FullObservableCollectionCollectionChanged;
         }
 
         public TrulyObservableCollection(IEnumerable<T> pItems) : this()
@@ -32,31 +32,38 @@ namespace CompilePalX
             }
         }
 
-        private void FullObservableCollectionCollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
-        {
-            if (e.NewItems != null)
-            {
-                foreach (Object item in e.NewItems)
-                {
-                    ((INotifyPropertyChanged) item).PropertyChanged += ItemPropertyChanged;
-                }
-            }
+        /// <summary>Raised with the changed item as the sender when a property of any item in the collection changes.</summary>
+        public event PropertyChangedEventHandler? ItemPropertyChanged;
 
-            if (e.OldItems != null)
-            {
-                foreach (Object item in e.OldItems)
-                {
-                    ((INotifyPropertyChanged) item).PropertyChanged -= ItemPropertyChanged;
-                }
-            }
+        protected override void InsertItem(int index, T item)
+        {
+            base.InsertItem(index, item);
+            item.PropertyChanged += OnItemPropertyChanged;
         }
 
-        private void ItemPropertyChanged(object sender, PropertyChangedEventArgs e)
+        protected override void RemoveItem(int index)
         {
-            NotifyCollectionChangedEventArgs args =
-                new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, sender, sender,
-                    IndexOf((T) sender));
-            OnCollectionChanged(args);
+            this[index].PropertyChanged -= OnItemPropertyChanged;
+            base.RemoveItem(index);
+        }
+
+        protected override void SetItem(int index, T item)
+        {
+            this[index].PropertyChanged -= OnItemPropertyChanged;
+            base.SetItem(index, item);
+            item.PropertyChanged += OnItemPropertyChanged;
+        }
+
+        protected override void ClearItems()
+        {
+            foreach (T item in this)
+                item.PropertyChanged -= OnItemPropertyChanged;
+            base.ClearItems();
+        }
+
+        private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            ItemPropertyChanged?.Invoke(sender, e);
         }
     }
 }

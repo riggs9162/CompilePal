@@ -34,6 +34,7 @@ public partial class MainWindow
         ApplyWorkspacePreferences();
         RefreshQueueSummary();
         CompilingManager.MapFiles.CollectionChanged += (_, _) => RefreshQueueSummary();
+        CompilingManager.MapFiles.ItemPropertyChanged += (_, _) => RefreshQueueSummary();
         logFilterTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Background, (_, _) =>
         {
             if (logDirty && (IssuesOnly.IsChecked == true || !string.IsNullOrEmpty(LogSearch.Text))) RefreshLogFilter();
