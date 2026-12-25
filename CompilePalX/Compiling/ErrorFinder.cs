@@ -27,10 +27,39 @@ namespace CompilePalX
 
         private static string errorStyle = Path.Combine("./Compiling", "errorstyle.html");
         private static string errorCache = Path.Combine("./Compiling", "errors.txt");
+
+        /// <summary>
+        /// True when at least one known compile error is loaded. While this is false, compiler output is not
+        /// checked at all: nothing is highlighted and a fatal error does not stop the compile.
+        /// </summary>
+        public static bool HasErrorData => errorList.Count > 0;
+
+        private static bool warnsAfterCompile;
+
         public static void Init(bool refresh = false)
         {
+            if (!warnsAfterCompile)
+            {
+                warnsAfterCompile = true;
+                CompilingManager.OnFinish += WarnWhenOutputWasNotChecked;
+            }
+
             Thread t = new Thread(() => AsyncInit(ConfigurationManager.Settings.ErrorSourceURL, ConfigurationManager.Settings.ErrorCacheExpirationDays, refresh));
             t.Start();
+        }
+
+        /// <summary>
+        /// Says at the end of a compile that its output was not checked, so that a summary without errors is
+        /// not read as a clean compile when the list of known errors was never loaded.
+        /// </summary>
+        private static void WarnWhenOutputWasNotChecked()
+        {
+            if (HasErrorData)
+                return;
+
+            CompilePalLogger.LogLineColor(
+                "The compiler output was not checked for known errors, because the list of known errors could not be loaded. Read the output above for problems such as leaks.",
+                Error.GetSeverityBrush(3));
         }
 
         /// <summary>Describes a failed download in a few words for the output panel.</summary>
