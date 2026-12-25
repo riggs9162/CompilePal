@@ -62,13 +62,19 @@ namespace CompilePalX
                 Error.GetSeverityBrush(3));
         }
 
-        /// <summary>Describes a failed download in a few words for the output panel.</summary>
-        private static string DescribeDownloadFailure(Exception e)
+        /// <summary>
+        /// Describes for the output panel why a fresh list of known compile errors is not in use: either it
+        /// could not be downloaded, or what was downloaded was not a usable list.
+        /// </summary>
+        private static string DescribeLoadFailure(Exception e, bool downloaded)
         {
-            if (e is HttpRequestException { StatusCode: HttpStatusCode status })
-                return $"the server answered {(int)status} ({status})";
+            if (downloaded)
+                return $"The downloaded list of known compile errors could not be used: {e.GetBaseException().Message.TrimEnd('.')}";
 
-            return e.GetBaseException().Message.TrimEnd('.');
+            if (e is HttpRequestException { StatusCode: HttpStatusCode status })
+                return $"Could not download the list of known compile errors: the server answered {(int)status} ({status})";
+
+            return $"Could not download the list of known compile errors: {e.GetBaseException().Message.TrimEnd('.')}";
         }
 
         static async void AsyncInit(string errorURL, int errorCacheExpirationDays, bool refresh)
@@ -81,12 +87,14 @@ namespace CompilePalX
                     return;
                 }
 
+                bool downloaded = false;
                 try
                 {
                     var c = new HttpClient();
                     c.DefaultRequestHeaders.ExpectContinue = true;
                     var httpResult = await c.GetAsync(errorURL);
                     string result = await c.GetStringAsync(new Uri(errorURL));
+                    downloaded = true;
 
                     httpResult.Headers.TryGetValues("Content-Type", out var contentType);
                     if (contentType != null && contentType.First() == "application/json")
@@ -102,17 +110,20 @@ namespace CompilePalX
                 catch (Exception e)
                 {
                     // fallback to cache if download fails
-                    CompilePalLogger.LogLineDebug($"Downloading the known compile errors from {errorURL} failed: {e}");
+                    CompilePalLogger.LogLineDebug($"Loading the known compile errors from {errorURL} failed: {e}");
+                    string problem = DescribeLoadFailure(e, downloaded);
                     if (File.Exists((errorCache)))
                     {
                         CompilePalLogger.LogLineDebug("Loading error data from cache");
                         LoadJSONErrorData(await File.ReadAllTextAsync(errorCache));
-                        CompilePalLogger.LogLine($"Could not update the list of known compile errors: {DescribeDownloadFailure(e)}. Using the copy saved on {File.GetLastWriteTime(errorCache):d}.");
+                        CompilePalLogger.LogLine($"{problem}. Using the copy saved on {File.GetLastWriteTime(errorCache):d}.");
                     }
                     else
                     {
                         CompilePalLogger.LogLineDebug($"Error cache not found: {errorCache}");
-                        CompilePalLogger.LogLine($"Could not download the list of known compile errors: {DescribeDownloadFailure(e)}. Compile errors will not be highlighted, and a fatal error will not stop the compile.");
+                        CompilePalLogger.LogLine(HasErrorData
+                            ? $"{problem}."
+                            : $"{problem}. Compile errors will not be highlighted, and a fatal error will not stop the compile.");
                     }
                 }
             }
